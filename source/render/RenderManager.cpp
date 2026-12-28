@@ -73,6 +73,16 @@
 #include <RTShaderSystem/OgreShaderGenerator.h>
 
 #include <sstream>
+
+namespace
+{
+//! \brief What Ogre calls the language of our shaders
+#ifdef __EMSCRIPTEN__
+const std::string SHADER_LANGUAGE = "glsles";
+#else
+const std::string SHADER_LANGUAGE = "glsl";
+#endif
+}
 #include <string>
 
 template<> RenderManager* Ogre::Singleton<RenderManager>::msSingleton = nullptr;
@@ -2152,7 +2162,7 @@ void RenderManager::rrAddOutliner(Creature* creature)
 
             if(!mgr.resourceExists("Enlarge","Graphics"))
             {
-                vertex_program = mgr.createProgram("Enlarge", "Graphics","glsl" ,Ogre::GpuProgramType::GPT_VERTEX_PROGRAM);
+                vertex_program = mgr.createProgram("Enlarge", "Graphics", SHADER_LANGUAGE, Ogre::GpuProgramType::GPT_VERTEX_PROGRAM);
 
                 vertex_program->setSourceFile("Enlarge.vert");
             }
@@ -2171,7 +2181,7 @@ void RenderManager::rrAddOutliner(Creature* creature)
             Ogre::HighLevelGpuProgramPtr fragment_program;
             if(!mgr.resourceExists("Custom_color","Graphics"))
             {
-                fragment_program = mgr.createProgram ("Custom_color", "Graphics","glsl" ,Ogre::GpuProgramType::GPT_FRAGMENT_PROGRAM);
+                fragment_program = mgr.createProgram ("Custom_color", "Graphics", SHADER_LANGUAGE, Ogre::GpuProgramType::GPT_FRAGMENT_PROGRAM);
                 fragment_program->setSourceFile("Custom_color.frag");                                     
             }
             else

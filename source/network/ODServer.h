@@ -104,12 +104,30 @@ class ODServer: public Ogre::Singleton<ODServer>,
 
     int32_t getNetworkPort() const;
 
+#ifdef __EMSCRIPTEN__
+    //! \brief Does what the server thread does on other platforms: answers the clients and, once the
+    //! current turn has lasted long enough, launches the next one. To be called every frame.
+    void update();
+#endif
+
 protected:
     ODSocketClient* notifyNewConnection(sf::TcpListener& sockListener) override;
     bool notifyClientMessage(ODSocketClient *sock) override;
     void serverThread() override;
 
 private:
+    //! \brief Launches the game if everyone is ready, and then a new turn. Returns false when the
+    //! server should stop because every client left.
+    bool processTurn();
+
+    //! \brief Time since the last turn
+    sf::Clock mTurnClock;
+#ifdef __EMSCRIPTEN__
+    //! \brief Time since processTurn() was called, even if it did not launch a turn
+    sf::Clock mTurnTimer;
+    //! \brief False once the server stopped by itself, like the server thread when it ends
+    bool mIsProcessingTurns = false;
+#endif
     uint32_t mUniqueNumberPlayer;
     ServerMode mServerMode;
     ServerState mServerState;

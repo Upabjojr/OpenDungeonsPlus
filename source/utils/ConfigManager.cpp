@@ -1825,6 +1825,10 @@ bool ConfigManager::initVideoConfig(Ogre::Root& ogreRoot)
 
 
 
+#ifdef __EMSCRIPTEN__
+    // WebGL is all there is, whatever the default config asks for
+    rendererName = "OpenGL ES 2.x Rendering Subsystem";
+#endif
     if (rendererName.empty()){
         rendererName = "OpenGL 3+ Rendering Subsystem";
         ogreRoot.getRenderSystemByName(rendererName)->setConfigOption("Separate Shader Objects", "true");
@@ -1958,7 +1962,12 @@ void ConfigManager::loadDefaultValuesForUserConfig(void)
     setVideoValue("sRGB Gamma Conversion", "No");
     setInputValue("Autoscroll",	"Yes");
     setInputValue("Keyboard Grab","Yes");
+#ifdef __EMSCRIPTEN__
+    // Players expect their pointer to be able to leave the page
+    setInputValue("Mouse Grab",	"No");
+#else
     setInputValue("Mouse Grab",	"Yes");
+#endif
     setGameValue("KeeperVoice",	"Default");
     setGameValue("LightFactor",	"100");
     setGameValue("MinimapType",	"MiniMapDrawn");

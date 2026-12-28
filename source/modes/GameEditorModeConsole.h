@@ -23,15 +23,19 @@
 #include "eventsystem/EventHandler.h"
 
 #include <OgreSingleton.h>
+#ifdef OD_USE_PYTHON
 #include <pybind11/embed.h>
 
 #include <condition_variable>
+#endif
 #include <map>
 #include <memory>
-#include <mutex>
 #include <string>
+#ifdef OD_USE_PYTHON
+#include <mutex>
 #include <thread>
 #include <queue>
+#endif
 #include <unordered_map>
 
 namespace CEGUI
@@ -65,18 +69,23 @@ public:
     bool isFreshlyEnabled();
     void printToConsole(const std::string& text);
     
+#ifdef OD_USE_PYTHON
     void stopInterpreterThread();
     void startInterpreterThread();
+#endif
 
     ConsoleInterface mConsoleInterface;        
     ModeManager* mModeManager;
+#ifdef OD_USE_PYTHON
     void run_line(const std::string& code, pybind11::object scope);
+#endif
     void run_script(std::string script_code, std::vector<int>);
 
     static std::unordered_map<std::string, std::multimap<std::vector<int>,std::string>> scriptRegister;
 
     
 private:
+#ifdef OD_USE_PYTHON
     std::unique_ptr<pybind11::gil_scoped_release> mMainThreadGilRelease;
     
     pybind11::scoped_interpreter guard;
@@ -97,6 +106,7 @@ private:
     std::condition_variable mStdinCond;
     std::queue<std::string> mStdinQueue;
     std::atomic<bool> mStdinWaiting { false };
+#endif
 
     // === GUI / CEGUI console state ===
     CEGUI::MultiLineEditbox* mEditboxWindow;

@@ -1,7 +1,7 @@
 #version 330 core
 
 out vec4 FragColor;
-in vec2 TexCoords;
+in vec2 out_UV0;
 
 uniform float time;
 uniform float time_dillation;
@@ -33,7 +33,7 @@ float generateCloud(vec2 uv) {
 }
 
 void main() {
-    vec2 uv = TexCoords * resolution.xy / resolution.y;
+    vec2 uv = out_UV0 * resolution.xy / resolution.y;
     
     // Animate the clouds by adding time to the UV coordinates
     uv += time_dillation*time * 0.05;

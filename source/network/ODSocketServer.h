@@ -62,9 +62,22 @@ class ODSocketServer
          * timeoutMs milliseconds, even if new clients connected or clients are sending messages.
          */
         void doTask(int timeoutMs);
+
+        /*! \brief Handles what the last wait on the sockets found: a new client or messages from the
+         * connected ones. See doTask.
+         */
+        void processReadySockets();
+#ifdef __EMSCRIPTEN__
+        /*! \brief Handles everything the clients sent so far, without waiting for more. There is no
+         * server thread in a browser.
+         */
+        void processPendingSockets();
+#endif
         std::vector<ODSocketClient*> mSockClients;
         virtual void serverThread() = 0;
+#ifndef __EMSCRIPTEN__
         sf::Thread* mThread;
+#endif
 
     private:
         sf::TcpListener mSockListener;

@@ -8,6 +8,8 @@
 #include "utils/LogManager.h"
 #include "utils/MakeUnique.h"
 
+#include <iterator>
+
 
 
 FencedRoom::FencedRoom(GameMap* gameMap):

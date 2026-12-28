@@ -38,8 +38,10 @@
 
 
 
+#ifdef OD_USE_PYTHON
 #include <pybind11/embed.h>
 #include <pybind11/pybind11.h>
+#endif
 
 #include <functional>
 #include <cassert>
@@ -48,6 +50,7 @@
 std::unordered_map<std::string,std::multimap<std::vector<int>,std::string>> GameEditorModeConsole::scriptRegister = std::unordered_map<std::string,std::multimap<std::vector<int>,std::string>>();
 
 
+#ifdef OD_USE_PYTHON
 namespace py = pybind11;
 
 struct my_stream
@@ -140,11 +143,14 @@ PYBIND11_EMBEDDED_MODULE(my_sys, m)
         }, py::arg("obj"));
     });
 }
+#endif
 
 template<>GameEditorModeConsole* Ogre::Singleton<GameEditorModeConsole>::msSingleton = nullptr;
 
 GameEditorModeConsole::GameEditorModeConsole(ModeManager* modeManager):
+#ifdef OD_USE_PYTHON
     guard{},
+#endif
     mConsoleInterface(std::bind(&GameEditorModeConsole::printToConsole, this, std::placeholders::_1)),
     mModeManager(modeManager),
     freshlyEnabled(false)
@@ -186,6 +192,7 @@ GameEditorModeConsole::GameEditorModeConsole(ModeManager* modeManager):
         consoleRootWindow->subscribeEvent(CEGUI::FrameWindow::EventCloseClicked,
                                     CEGUI::Event::Subscriber(&GameEditorModeConsole::leaveConsole, this))
         );
+#ifdef OD_USE_PYTHON
     {
         pybind11::gil_scoped_acquire acquire;
         pybind11::module::import("my_sys").attr("hook_streams")();
@@ -198,6 +205,9 @@ GameEditorModeConsole::GameEditorModeConsole(ModeManager* modeManager):
     // Creatte a persistent release so main thread does not reacquire the GIL
     mMainThreadGilRelease = Utils::make_unique<pybind11::gil_scoped_release>();
     startInterpreterThread();
+#else
+    printToConsole("Type helpmessage for help, or a command and its arguments, for example fps 30");
+#endif
 
     // register an anwser to an Event we want, since GameEditorModeConsole is EventHandler as well
     auto it = scriptRegister.find("CreatureMoved");
@@ -241,7 +251,9 @@ GameEditorModeConsole::GameEditorModeConsole(ModeManager* modeManager):
 
 GameEditorModeConsole::~GameEditorModeConsole()
 {
+#ifdef OD_USE_PYTHON
     stopInterpreterThread();
+#endif
     //Disconnect all event connections.
     for(CEGUI::Event::Connection& c : mEventConnections)
     {
@@ -302,6 +314,7 @@ bool GameEditorModeConsole::keyPressed(const OIS::KeyEvent &arg)
         case OIS::KC_NUMPADENTER:
             if(!mModeManager->getInputManager().mKeyboard->isModifierDown(OIS::Keyboard::Modifier::Shift))
             {
+#ifdef OD_USE_PYTHON
                 std::string line(mEditboxWindow->getText().c_str());
                 // If an input() is waiting, feed stdin; otherwise feed command queue
                 if (mStdinWaiting.load())
@@ -321,6 +334,9 @@ bool GameEditorModeConsole::keyPressed(const OIS::KeyEvent &arg)
                     mCommandCond.notify_one();
                 }
                 mEditboxWindow->setText("");
+#else
+                executeCurrentPrompt();
+#endif
             }
             else
             {
@@ -397,7 +413,7 @@ bool GameEditorModeConsole::isFreshlyEnabled()
     return freshlyEnabled;
 }
 
-
+#ifdef OD_USE_PYTHON
 void GameEditorModeConsole::interpreterLoop()
 {
     // NOTE: Python interpreter must already be initialized
@@ -488,6 +504,14 @@ void GameEditorModeConsole::run_script(std::string script_code, std::vector<int>
 
     
 }
+#else
+void GameEditorModeConsole::run_script(std::string /*script_code*/, std::vector<int> /*mParameters*/)
+{
+    OD_LOG_WRN("This level has scripts, which this build cannot run because it has no Python support");
+}
+#endif
+
+#ifdef OD_USE_PYTHON
 
 void GameEditorModeConsole::startInterpreterThread()
 {
@@ -525,3 +549,4 @@ void GameEditorModeConsole::stopInterpreterThread()
     if (mPythonThread.joinable())
         mPythonThread.join();
 }
+#endif

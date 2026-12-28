@@ -13,7 +13,6 @@ layout (location = 2)  in vec3 normal;
 layout (location = 14) in vec3 tangent;
  
 layout (location = 8) in vec2 uv_0;
-layout (location = 8) in vec2 uv_1;
 out vec2 out_UV0;
 out vec2 out_UV1; 
 out vec3 FragPos;
@@ -25,7 +24,7 @@ float freq = 3.1415;
 vec3 deform(vec3 pos) {
     pos.x += perlin(pos.x,pos.y);
     pos.y += perlin(pos.y,pos.x);
-    pos.z =  ( pos.z -height)* ((1 + sin(pos.x + 2*pos.y ) * freq)/12.0) + pos.z;
+    pos.z =  ( pos.z -height)* ((1.0 + sin(pos.x + 2.0*pos.y ) * freq)/12.0) + pos.z;
     return pos;
 }
  
@@ -51,5 +50,5 @@ void main() {
     FragPos = P;
  
     out_UV0 = uv_0;
-    out_UV1 = uv_1;
+    out_UV1 = uv_0;
 }  

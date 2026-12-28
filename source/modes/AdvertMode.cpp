@@ -33,6 +33,10 @@
 #include <shellapi.h>
 #endif
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#endif
+
 namespace
 {
     //! \brief Hands a link to whatever the system uses to open one. Each platform has its
@@ -41,6 +45,8 @@ namespace
     {
 #if OGRE_PLATFORM == OGRE_PLATFORM_WIN32
         ShellExecuteA(nullptr, "open", url.c_str(), nullptr, nullptr, SW_SHOWNORMAL);
+#elif defined(__EMSCRIPTEN__)
+        EM_ASM({ window.open(UTF8ToString($0), '_blank', 'noopener'); }, url.c_str());
 #else
 #if OGRE_PLATFORM == OGRE_PLATFORM_APPLE
         const std::string command = "open '" + url + "'";

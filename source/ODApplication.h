@@ -37,6 +37,15 @@ class Root;
 
 class LogManager;
 
+//! \brief For what must live as long as the game. In a browser, the functions starting the game
+//! return right away and the page then calls the game for every frame, so that it cannot be on
+//! the stack there.
+#ifdef __EMSCRIPTEN__
+#define OD_GAME_LIFETIME static
+#else
+#define OD_GAME_LIFETIME
+#endif
+
 //! \brief Base class which manages the startup of OpenDungeons.
 class ODApplication
 {
@@ -48,6 +57,13 @@ public:
 
     //! \brief Initializes the Application along with the ResourceManager
     void startGame(boost::program_options::variables_map& options);
+
+    static const unsigned int MIN_WIDTH;
+    // MenuMain.layout stacks its seven buttons around the vertical centre, from
+    // {0.5,-240} down to {0.5,320}, inside a root window inset by 10px top and bottom.
+    // The last one ("Quit") therefore only fits when 0.5*(h-20)+320 <= h-20, i.e. from
+    // 660px up. Anything shorter silently clips the bottom of the menu.
+    static const unsigned int MIN_HEIGHT;
 
     static double turnsPerSecond;
     static const std::string VERSION;

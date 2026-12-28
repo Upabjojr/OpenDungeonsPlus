@@ -32,7 +32,7 @@ float hash(int x, int y) {
  
 vec2 randomGradient(int ix, int iy) {
     // Random float. No precomputed gradients mean this works for any number of grid coordinates
-    float random = 29.0 * sin(ix * 21.0 + iy * 171 + 89.0) * cos(ix * 15.0 * iy * 83.0 + 75.0);
+    float random = 29.0 * sin(float(ix) * 21.0 + float(iy) * 171.0 + 89.0) * cos(float(ix) * 15.0 * float(iy) * 83.0 + 75.0);
     vec2 gradient;
     gradient.x = cos(random);
     gradient.y = sin(random);
@@ -77,7 +77,7 @@ float perlin(float x, float y) {
     ix1 = interpolate(n0, n1, sx);
 
     value = interpolate(ix0, ix1, sy);
-    return value/2;
+    return value/2.0;
 }
  
  

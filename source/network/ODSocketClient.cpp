@@ -17,6 +17,9 @@
 
 #include "ODSocketClient.h"
 #include "network/ODPacket.h"
+#ifdef __EMSCRIPTEN__
+#include "network/ODServer.h"
+#endif
 #include "network/ServerNotification.h"
 
 #include "utils/Helper.h"
@@ -216,6 +219,11 @@ void ODSocketClient::processClientSocketMessages(int miliseconds)
 
 bool ODSocketClient::processOneClientSocketMessage(int miliseconds)
 {
+#ifdef __EMSCRIPTEN__
+    // The server runs in this thread, so waiting for its answer means letting it work
+    if((miliseconds > 0) && (ODServer::getSingletonPtr() != nullptr))
+        ODServer::getSingleton().update();
+#endif
     if(!isDataAvailable(miliseconds))
         return false;
 

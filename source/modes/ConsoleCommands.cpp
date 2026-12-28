@@ -30,12 +30,15 @@
 #include <OgreShadowCameraSetupLiSPSM.h>
 #include <boost/algorithm/string/join.hpp>
 
+#ifdef OD_USE_PYTHON
 #include <pybind11/embed.h>
 #include <pybind11/stl.h>
+#endif
 #include <functional>
 
  
 
+#ifdef OD_USE_PYTHON
 template<typename M, typename Ret, typename... Args>
 void addCommand(M &&m, const char *name, Ret (*cmdStrFunc)(Args...)) {
 	m.def(
@@ -99,6 +102,7 @@ PYBIND11_EMBEDDED_MODULE(cheats, m)
     addCommand(m, "unlockskills");
     
 }
+#endif
 
 
 

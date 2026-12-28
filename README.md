@@ -70,6 +70,11 @@ make -jX    // X is the number of CPU cores that you want to allocate
 ```
 And run the *opendungeons* output binary.
 
+### Playing in a browser
+
+The game can also be compiled with Emscripten and played in a web browser, without
+multiplayer or Python scripts: see [web/README.md](web/README.md).
+
 ### Contributing code
 
 If you want to contribute code, you should take a look at our coding
