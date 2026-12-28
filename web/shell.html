@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenDungeons Plus</title>
+<style>
+  html, body { height: 100%; margin: 0; background: #000; color: #d8c8a8; font: 16px/1.5 sans-serif; overflow: hidden; }
+  /* The game draws its own cursor */
+  #canvas { display: block; width: 100vw; height: 100vh; outline: none; cursor: none; }
+  #overlay { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center;
+             justify-content: center; gap: 1em; padding: 2em; text-align: center; background: #000; }
+  #overlay[hidden] { display: none; }
+  h1 { margin: 0; font-weight: normal; font-size: 2em; }
+  p { margin: 0; max-width: 40em; white-space: pre-line; }
+  progress { width: min(30em, 80vw); accent-color: #b8862c; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="-1"></canvas>
+<div id="overlay">
+  <h1>OpenDungeons Plus</h1>
+  <p id="status" role="status">Downloading...</p>
+  <progress id="progress"></progress>
+</div>
+<script>
+'use strict';
+
+const canvas = document.getElementById('canvas');
+const overlay = document.getElementById('overlay');
+const statusText = document.getElementById('status');
+const progress = document.getElementById('progress');
+
+// What the player would not want to lose, in the folder the game uses for its own files
+const PERSISTENT_FOLDERS = ['cfg', 'saves', 'levels', 'replay'].map((name) => '/userdata/' + name);
+
+let isOver = false;
+
+function showMessage(text) {
+  isOver = true;
+  statusText.textContent = text;
+  progress.hidden = true;
+  overlay.hidden = false;
+}
+
+function showError(error) {
+  // The first one is the cause of the others
+  if (!isOver) {
+    showMessage('The game stopped because of an error. Reload the page to play again.\n\n' + error);
+  }
+}
+
+window.addEventListener('error', (event) => showError(event.message));
+window.addEventListener('unhandledrejection', (event) => showError(event.reason));
+
+canvas.addEventListener('contextmenu', (event) => event.preventDefault());
+canvas.addEventListener('webglcontextlost', () => showError('The browser took the graphics away.'));
+
+// Command line options of the game can be given in the address: ?loglevel=1
+const gameArguments = ['--loglevel', '2'];
+for (const [name, value] of new URLSearchParams(location.search)) {
+  if (name === 'loglevel') {
+    gameArguments[1] = value;
+  }
+}
+
+var Module = {
+  canvas: canvas,
+  arguments: gameArguments,
+
+  preRun: [() => {
+    const FS = Module.FS;
+    for (const folder of PERSISTENT_FOLDERS) {
+      FS.mkdirTree(folder);
+      FS.mount(Module.IDBFS, { autoPersist: true }, folder);
+    }
+    Module.addRunDependency('userdata');
+    FS.syncfs(true, (error) => {
+      if (error) {
+        console.warn('What was saved during earlier visits is not available: ' + error);
+      }
+      Module.removeRunDependency('userdata');
+    });
+  }],
+
+  setStatus: (text) => {
+    if (isOver) {
+      return;
+    }
+    const match = /\((\d+)\/(\d+)\)/.exec(text);
+    if (match) {
+      const megabytes = (bytes) => (bytes / 1e6).toFixed(0);
+      progress.max = Number(match[2]);
+      progress.value = Number(match[1]);
+      statusText.textContent = 'Downloading... ' + megabytes(match[1]) + ' / ' + megabytes(match[2]) + ' MB';
+    } else {
+      progress.removeAttribute('value');
+      statusText.textContent = 'Starting...';
+    }
+  },
+
+  // Called by the game once it draws its first frame
+  onGameStart: () => { overlay.hidden = true; },
+  onGameEnd: () => showMessage('Thanks for playing! Reload the page to play again.'),
+  onGameError: showError,
+  onAbort: showError,
+};
+
+if (!document.createElement('canvas').getContext('webgl2')) {
+  showMessage('This browser does not support WebGL 2, which the game needs.');
+} else {
+  // In this order: the game waits for the data only if it is already being loaded
+  for (const name of ['assets.js', 'opendungeons-plus.js']) {
+    const script = document.createElement('script');
+    script.src = name;
+    script.async = false;
+    script.onerror = () => showError('Could not load ' + name);
+    document.body.appendChild(script);
+  }
+}
+</script>
+</body>
+</html>

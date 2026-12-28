@@ -210,6 +210,14 @@ void ODFrameListener::applyPendingRenderWindowRecreation()
         return;
     mRenderWindowRecreationPending = false;
 
+#ifdef __EMSCRIPTEN__
+    // The page has a single canvas, which cannot be created again. The settings that need it are
+    // applied the next time the page is loaded.
+    mPreviousRendererOptions.clear();
+    mPreviousVideoConfig.clear();
+    return;
+#endif
+
     Ogre::Root& root = Ogre::Root::getSingleton();
     Ogre::RenderSystem* renderer = root.getRenderSystem();
     Ogre::RenderWindow* previousWindow = mWindow;

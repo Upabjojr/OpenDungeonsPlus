@@ -25,7 +25,9 @@
 #include <SFML/System.hpp>
 
 ODSocketServer::ODSocketServer():
+#ifndef __EMSCRIPTEN__
     mThread(nullptr),
+#endif
     mIsConnected(false)
 {
 }
@@ -52,8 +54,10 @@ bool ODSocketServer::createServer(int listeningPort)
     mSockSelector.add(mSockListener);
     mIsConnected = true;
     OD_LOG_INF("Server connected and listening");
+#ifndef __EMSCRIPTEN__
     mThread = new sf::Thread(&ODSocketServer::serverThread, this);
     mThread->launch();
+#endif
 
     return true;
 }
@@ -86,51 +90,67 @@ void ODSocketServer::doTask(int timeoutMs)
         if(!isSockReady)
             continue;
 
-        if(mSockSelector.isReady(mSockListener))
+        processReadySockets();
+    }
+}
+
+void ODSocketServer::processReadySockets()
+{
+    if(mSockSelector.isReady(mSockListener))
+    {
+        // New connection
+        ODSocketClient* newClient = notifyNewConnection(mSockListener);
+        if (newClient != nullptr)
         {
             // New connection
-            ODSocketClient* newClient = notifyNewConnection(mSockListener);
-            if (newClient != nullptr)
-            {
-                // New connection
-                OD_LOG_INF("New client connected.");
-                // The server wants to keep the client
-                newClient->setSource(ODSocketClient::ODSource::network);
-                mSockSelector.add(newClient->getSockClient());
-                mSockClients.push_back(newClient);
-            }
+            OD_LOG_INF("New client connected.");
+            // The server wants to keep the client
+            newClient->setSource(ODSocketClient::ODSource::network);
+            mSockSelector.add(newClient->getSockClient());
+            mSockClients.push_back(newClient);
         }
-        else
-        {
+    }
+    else
+    {
 
-            for(std::vector<ODSocketClient*>::iterator it = mSockClients.begin(); it != mSockClients.end();)
+        for(std::vector<ODSocketClient*>::iterator it = mSockClients.begin(); it != mSockClients.end();)
+        {
+            ODSocketClient* client = *it;
+            if((mSockSelector.isReady(client->getSockClient())) &&
+                (!notifyClientMessage(client)))
             {
-                ODSocketClient* client = *it;
-                if((mSockSelector.isReady(client->getSockClient())) &&
-                    (!notifyClientMessage(client)))
-                {
-                    OD_LOG_INF("The server wants to remove the client");
-                    // The server wants to remove the client
-                    it = mSockClients.erase(it);
-                    mSockSelector.remove(client->getSockClient());
-                    client->disconnect();
-                    delete client;
-                }
-                else
-                {
-                    ++it;
-                }
+                OD_LOG_INF("The server wants to remove the client");
+                // The server wants to remove the client
+                it = mSockClients.erase(it);
+                mSockSelector.remove(client->getSockClient());
+                client->disconnect();
+                delete client;
+            }
+            else
+            {
+                ++it;
             }
         }
     }
 }
 
+#ifdef __EMSCRIPTEN__
+void ODSocketServer::processPendingSockets()
+{
+    // Handling a message may close the server
+    while(mIsConnected && mSockSelector.wait(sf::Time::Zero))
+        processReadySockets();
+}
+#endif
+
 void ODSocketServer::stopServer()
 {
     mIsConnected = false;
+#ifndef __EMSCRIPTEN__
     if(mThread != nullptr)
         delete mThread; // Delete waits for the thread to finish
     mThread = nullptr;
+#endif
     mSockSelector.clear();
     mSockListener.close();
     for (std::vector<ODSocketClient*>::iterator it = mSockClients.begin(); it != mSockClients.end(); ++it)

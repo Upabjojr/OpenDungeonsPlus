@@ -19,7 +19,9 @@
 
 #include "gamemap/SelectionEntityWanted.h"
 #include "modes/AbstractApplicationMode.h"
+#ifdef OD_USE_SFML_WINDOW
 #include "modes/SFMLToOISListener.h"
+#endif
 #include "utils/ConfigManager.h"
 #include "utils/LogManager.h"
 #include "utils/MakeUnique.h"
@@ -94,6 +96,8 @@ void InputManager::createInputDevices(bool mouseGrab, bool keyboardGrab)
     paramList.insert(std::make_pair(std::string("w32_mouse"), std::string(mouseGrab ? "DISCL_EXCLUSIVE" : "DISCL_NONEXCLUSIVE")));
     paramList.insert(std::make_pair(std::string("w32_keyboard"), std::string("DISCL_FOREGROUND")));
     paramList.insert(std::make_pair(std::string("w32_keyboard"), std::string(keyboardGrab ? "DISCL_EXCLUSIVE" : "DISCL_NONEXCLUSIVE")));
+#elif defined __EMSCRIPTEN__
+    paramList.insert(std::make_pair(std::string("web_mouse_grab"), std::string(mouseGrab ? "true" : "false")));
 #elif defined OIS_LINUX_PLATFORM
     paramList.insert(std::make_pair(std::string("x11_mouse_grab"), std::string(mouseGrab ? "true" : "false")));
     // When grabbing, OIS tracks the pointer by accumulating relative motion and warps

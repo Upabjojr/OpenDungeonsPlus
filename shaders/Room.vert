@@ -13,7 +13,6 @@ layout (location = 2)  in vec3 normal;
 layout (location = 14) in vec3 tangent;
  
 layout (location = 8) in vec2 uv0;
-layout (location = 8) in vec2 uv1;
 out vec2 out_UV0;
 out vec2 out_UV1;
 out vec3 FragPos;
@@ -51,6 +50,6 @@ void main() {
     FragPos = P;
  
     out_UV0 = uv0;
-    out_UV1 = uv1;
+    out_UV1 = uv0;
     VertexPos = lightMatrix * position;
 }  

@@ -173,6 +173,11 @@ bool ODServer::startServer(const std::string& creator, const std::string& levelF
 
     // Set up the socket to listen on the specified port
     int32_t port = getNetworkPort();
+#ifdef __EMSCRIPTEN__
+    mTurnClock.restart();
+    mTurnTimer.restart();
+    mIsProcessingTurns = true;
+#endif
     if (!createServer(port))
     {
         mServerMode = ServerMode::ModeNone;
@@ -507,129 +512,15 @@ void ODServer::startNewTurn(double timeSinceLastTurn)
 
 void ODServer::serverThread()
 {
-    GameMap* gameMap = mGameMap;
-    sf::Clock clock;
     double turnLengthMs = 1000.0 / ODApplication::turnsPerSecond;
     bool isClientConnected = true;
+    mTurnClock.restart();
     while(isConnected() && isClientConnected)
     {
         // doTask should return after the length of 1 turn even if their are communications. When
         // it returns, we can launch next turn.
         doTask(static_cast<int32_t>(turnLengthMs));
-        // If all the clients are disconnected during a game, we close the server
-        if((mServerState == ServerState::StateGame) &&
-           (mSockClients.empty()))
-        {
-            // Time to stop the game
-            isClientConnected = false;
-            continue;
-        }
-
-        if(gameMap->getTurnNumber() == -1)
-        {
-            // The game is not started
-            if(mSeatsConfigured)
-            {
-                // We notify the master server that we are not waiting for players anymore
-                if(!mMasterServerGameId.empty())
-                {
-                    mMasterServerGameStatusUpdateTime = 0.0;
-                    MasterServer::updateGame(mMasterServerGameId, MASTER_SERVER_STATUS_STARTED);
-                }
-
-                // We configure the game for launching
-                const std::vector<Seat*>& seats = gameMap->getSeats();
-                for (int jj = 0; jj < gameMap->getMapSizeY(); ++jj)
-                {
-                    for (int ii = 0; ii < gameMap->getMapSizeX(); ++ii)
-                    {
-                        Tile* tile = gameMap->getTile(ii,jj);
-                        tile->setSeats(seats);
-                    }
-                }
-
-                // We set allied seats
-                for(Seat* seat : seats)
-                {
-                    for(Seat* alliedSeat : seats)
-                    {
-                        if(alliedSeat == seat)
-                            continue;
-                        if(!seat->isAlliedSeat(alliedSeat))
-                            continue;
-                        seat->addAlliedSeat(alliedSeat);
-                    }
-                }
-
-                // Every client is connected and ready, we can launch the game
-                // Send the first turn to init the map. A new level starts at turn 0, a saved
-                // game goes on from the turn it was saved at.
-                int64_t firstTurn = gameMap->getSavedTurnNumber();
-                ServerNotification* serverNotification = new ServerNotification(
-                    ServerNotificationType::turnStarted, nullptr);
-                serverNotification->mPacket << firstTurn;
-                queueServerNotification(serverNotification);
-
-                OD_LOG_INF("Server ready, starting game at turn " + Helper::toString(firstTurn));
-                gameMap->setTurnNumber(firstTurn);
-                gameMap->setGamePaused(false);
-
-                // In editor mode, we give vision on all the gamemap tiles
-                if(mServerMode == ServerMode::ModeEditor)
-                {
-                    for (Seat* seat : gameMap->getSeats())
-                    {
-                        for (int jj = 0; jj < gameMap->getMapSizeY(); ++jj)
-                        {
-                            for (int ii = 0; ii < gameMap->getMapSizeX(); ++ii)
-                            {
-                                gameMap->getTile(ii,jj)->notifyVision(seat);
-                            }
-                        }
-
-                        seat->sendVisibleTiles();
-                    }
-                }
-
-                gameMap->createAllEntities();
-                
-                // Fill starting gold
-                for(Seat* seat : gameMap->getSeats())
-                {
-                    if(seat->getPlayer() == nullptr)
-                        continue;
-
-                    if(seat->getGold() > 0)
-                        gameMap->addGoldToSeat(seat->getGold(), seat->getId());
-                }
-            }
-            else
-            {
-                // We are still waiting for players
-                if(!mMasterServerGameId.empty())
-                {
-                    mMasterServerGameStatusUpdateTime += turnLengthMs;
-                    if(mMasterServerGameStatusUpdateTime >= MASTER_SERVER_UPDATE_PERIOD_MS)
-                    {
-                        mMasterServerGameStatusUpdateTime = 0.0;
-                        MasterServer::updateGame(mMasterServerGameId, MASTER_SERVER_STATUS_PENDING);
-                    }
-                }
-                continue;
-            }
-        }
-
-        // After starting a new turn, we should process server notifications
-        // before processing client messages. Otherwise, we could have weird issues
-        // like allow picking up a dead creature for example.
-        // We make sure the server time is a little bit late regarding the clients to
-        // make sure server is not more advanced than clients. We do that because it is better for clients
-        // to wait for server. If server is in advance, he might send commands before the
-        // creatures arrive at their destination. That could result in weird issues like
-        // creatures going through walls.
-        startNewTurn(static_cast<double>(clock.restart().asSeconds()) * 0.95);
-
-        processServerNotifications();
+        isClientConnected = processTurn();
     }
 
     if(!mMasterServerGameId.empty())
@@ -638,6 +529,149 @@ void ODServer::serverThread()
         MasterServer::updateGame(mMasterServerGameId, MASTER_SERVER_STATUS_FINISHED);
     }
 }
+
+bool ODServer::processTurn()
+{
+    GameMap* gameMap = mGameMap;
+    double turnLengthMs = 1000.0 / ODApplication::turnsPerSecond;
+
+    // If all the clients are disconnected during a game, we close the server
+    if((mServerState == ServerState::StateGame) &&
+       (mSockClients.empty()))
+    {
+        // Time to stop the game
+        return false;
+    }
+
+    if(gameMap->getTurnNumber() == -1)
+    {
+        // The game is not started
+        if(mSeatsConfigured)
+        {
+            // We notify the master server that we are not waiting for players anymore
+            if(!mMasterServerGameId.empty())
+            {
+                mMasterServerGameStatusUpdateTime = 0.0;
+                MasterServer::updateGame(mMasterServerGameId, MASTER_SERVER_STATUS_STARTED);
+            }
+
+            // We configure the game for launching
+            const std::vector<Seat*>& seats = gameMap->getSeats();
+            for (int jj = 0; jj < gameMap->getMapSizeY(); ++jj)
+            {
+                for (int ii = 0; ii < gameMap->getMapSizeX(); ++ii)
+                {
+                    Tile* tile = gameMap->getTile(ii,jj);
+                    tile->setSeats(seats);
+                }
+            }
+
+            // We set allied seats
+            for(Seat* seat : seats)
+            {
+                for(Seat* alliedSeat : seats)
+                {
+                    if(alliedSeat == seat)
+                        continue;
+                    if(!seat->isAlliedSeat(alliedSeat))
+                        continue;
+                    seat->addAlliedSeat(alliedSeat);
+                }
+            }
+
+            // Every client is connected and ready, we can launch the game
+            // Send the first turn to init the map. A new level starts at turn 0, a saved
+            // game goes on from the turn it was saved at.
+            int64_t firstTurn = gameMap->getSavedTurnNumber();
+            ServerNotification* serverNotification = new ServerNotification(
+                ServerNotificationType::turnStarted, nullptr);
+            serverNotification->mPacket << firstTurn;
+            queueServerNotification(serverNotification);
+
+            OD_LOG_INF("Server ready, starting game at turn " + Helper::toString(firstTurn));
+            gameMap->setTurnNumber(firstTurn);
+            gameMap->setGamePaused(false);
+
+            // In editor mode, we give vision on all the gamemap tiles
+            if(mServerMode == ServerMode::ModeEditor)
+            {
+                for (Seat* seat : gameMap->getSeats())
+                {
+                    for (int jj = 0; jj < gameMap->getMapSizeY(); ++jj)
+                    {
+                        for (int ii = 0; ii < gameMap->getMapSizeX(); ++ii)
+                        {
+                            gameMap->getTile(ii,jj)->notifyVision(seat);
+                        }
+                    }
+
+                    seat->sendVisibleTiles();
+                }
+            }
+
+            gameMap->createAllEntities();
+            
+            // Fill starting gold
+            for(Seat* seat : gameMap->getSeats())
+            {
+                if(seat->getPlayer() == nullptr)
+                    continue;
+
+                if(seat->getGold() > 0)
+                    gameMap->addGoldToSeat(seat->getGold(), seat->getId());
+            }
+        }
+        else
+        {
+            // We are still waiting for players
+            if(!mMasterServerGameId.empty())
+            {
+                mMasterServerGameStatusUpdateTime += turnLengthMs;
+                if(mMasterServerGameStatusUpdateTime >= MASTER_SERVER_UPDATE_PERIOD_MS)
+                {
+                    mMasterServerGameStatusUpdateTime = 0.0;
+                    MasterServer::updateGame(mMasterServerGameId, MASTER_SERVER_STATUS_PENDING);
+                }
+            }
+            return true;
+        }
+    }
+
+    // After starting a new turn, we should process server notifications
+    // before processing client messages. Otherwise, we could have weird issues
+    // like allow picking up a dead creature for example.
+    // We make sure the server time is a little bit late regarding the clients to
+    // make sure server is not more advanced than clients. We do that because it is better for clients
+    // to wait for server. If server is in advance, he might send commands before the
+    // creatures arrive at their destination. That could result in weird issues like
+    // creatures going through walls.
+    double timeSinceLastTurn = static_cast<double>(mTurnClock.restart().asSeconds());
+#ifdef __EMSCRIPTEN__
+    // The browser stops the game while its page is hidden. The time spent there was not played.
+    timeSinceLastTurn = std::min(timeSinceLastTurn, 2.0 * turnLengthMs / 1000.0);
+#endif
+    startNewTurn(timeSinceLastTurn * 0.95);
+
+    processServerNotifications();
+
+    return true;
+}
+
+#ifdef __EMSCRIPTEN__
+void ODServer::update()
+{
+    if(!isConnected() || !mIsProcessingTurns)
+        return;
+
+    processPendingSockets();
+
+    if(!isConnected() || (mTurnTimer.getElapsedTime().asSeconds() < 1.0 / ODApplication::turnsPerSecond))
+        return;
+
+    mTurnTimer.restart();
+    mIsProcessingTurns = processTurn();
+}
+#endif
 
 void ODServer::processServerNotifications()
 {
@@ -2897,8 +2931,13 @@ bool ODServer::waitEndGame()
     if(mServerState == ServerState::StateNone)
         return false;
 
+#ifdef __EMSCRIPTEN__
+    // Waiting would freeze the page
+    return false;
+#else
     mThread->wait();
     return true;
+#endif
 }
 
 void ODServer::fireSeatConfigurationRefresh()

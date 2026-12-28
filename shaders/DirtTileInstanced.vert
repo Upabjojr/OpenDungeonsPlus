@@ -24,7 +24,7 @@ layout(location = 11) in vec4 uv1_2;
 layout (location = 12) in vec4 final_color;
 layout (location = 14) in vec3 tangent;
 
-out vec2 out_UV1;
+out vec2 out_UV0;
 
 out vec3 FragPos;
 out vec4 VertexPos; 
@@ -70,7 +70,7 @@ void main() {
     gl_Position = projectionMatrix * viewMatrix * vec4(P, 1.0);
     FragPos = P;
  
-    out_UV1 = uv_1;
+    out_UV0 = uv_1;
     VertexPos = lightMatrix * local_position;
     outputColor = final_color;    
 }  

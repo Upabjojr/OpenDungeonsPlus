@@ -434,7 +434,11 @@ void ResourceManager::setupUserDataFolders(boost::program_options::variables_map
     }
     else
     {
-#if OGRE_PLATFORM == OGRE_PLATFORM_APPLE
+#if OGRE_PLATFORM == OGRE_PLATFORM_EMSCRIPTEN
+        // The page keeps some of the folders in there from one visit to the next, see web/shell.html
+        mUserDataPath = "/userdata/";
+        mUserConfigPath = mUserDataPath + "cfg/";
+#elif OGRE_PLATFORM == OGRE_PLATFORM_APPLE
         passwd* pw = getpwuid(getuid());
         if(pw)
         {

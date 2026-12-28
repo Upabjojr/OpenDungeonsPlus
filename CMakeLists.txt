@@ -28,6 +28,10 @@ if(WIN32)
     set(OD_DATA_PATH ".")
     set(OD_PLUGINS_CFG_PATH ".")
     set(OD_BIN_PATH ${CMAKE_INSTALL_PREFIX})
+elseif(EMSCRIPTEN)
+    # In the virtual file system of the page
+    set(OD_DATA_PATH "/opendungeons")
+    set(OD_PLUGINS_CFG_PATH "/opendungeons")
 else()
     # Set binary and data install locations if we want to use the installer
     set(OD_BIN_PATH ${CMAKE_INSTALL_PREFIX}/games CACHE PATH "Absolute path to the game binary directory")
@@ -550,9 +554,18 @@ add_custom_command(
 
 SET(OD_SOURCEFILES ${OD_SOURCEFILES} ${OD_BUILTIN_DATA_CPP})
 
+# The browser build has its own dependencies and output files
+if(EMSCRIPTEN)
+    include(${CMAKE_SOURCE_DIR}/web/Web.cmake)
+    return()
+endif()
+
 ##################################
 #### Find packages ###############
 ##################################
+
+# The in-game console runs Python everywhere but in the browser build
+add_definitions(-DOD_USE_PYTHON)
 
 find_package(Threads REQUIRED)
 find_package(PythonLibs REQUIRED)

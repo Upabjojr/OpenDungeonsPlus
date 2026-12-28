@@ -60,21 +60,94 @@
 #endif /* OGRE_PLATFORM == OGRE_PLATFORM_WIN32 */
 #endif /* OD_USE_SFML_WINDOW */
 
+#ifdef __EMSCRIPTEN__
+#include <Bites/OgreStaticPluginLoader.h>
+
+#include <emscripten/emscripten.h>
+#include <emscripten/html5.h>
+#endif
+
 #include <boost/program_options.hpp>
 
 #include <string>
 #include <sstream>
 #include <fstream>
 
+#ifdef __EMSCRIPTEN__
+namespace
+{
+    //! \brief What is needed to go on with the game at every frame
+    struct WebGame
+    {
+        Ogre::Root* mRoot;
+        Ogre::RenderWindow* mRenderWindow;
+        ODFrameListener* mFrameListener;
+        ODServer* mServer;
+        ODClient* mClient;
+    };
+
+    //! \brief The size of the canvas on the page, but not less than what the menus need: the
+    //! browser scales the picture down when there is less room.
+    void getWantedCanvasSize(unsigned int minWidth, unsigned int minHeight,
+        unsigned int& width, unsigned int& height)
+    {
+        double cssWidth = 0.0;
+        double cssHeight = 0.0;
+        emscripten_get_element_css_size("#canvas", &cssWidth, &cssHeight);
+        if((cssWidth < 1.0) || (cssHeight < 1.0))
+        {
+            width = minWidth;
+            height = minHeight;
+            return;
+        }
+
+        // The same scale in both directions keeps the proportions
+        const double scale = std::max(1.0, std::max(minWidth / cssWidth, minHeight / cssHeight));
+        width = static_cast<unsigned int>(cssWidth * scale + 0.5);
+        height = static_cast<unsigned int>(cssHeight * scale + 0.5);
+    }
+
+    void endWebGame(WebGame& game)
+    {
+        emscripten_cancel_main_loop();
+        OD_LOG_INF("Disconnecting client...");
+        game.mClient->disconnect();
+        OD_LOG_INF("Stopping server...");
+        game.mServer->stopServer();
+        // Everything else goes away with the page
+        EM_ASM({ if(Module['onGameEnd']) Module['onGameEnd'](); });
+    }
+
+    void runWebFrame(void* data)
+    {
+        WebGame& game = *static_cast<WebGame*>(data);
+
+        unsigned int width;
+        unsigned int height;
+        getWantedCanvasSize(ODApplication::MIN_WIDTH, ODApplication::MIN_HEIGHT, width, height);
+        if((width != game.mRenderWindow->getWidth()) || (height != game.mRenderWindow->getHeight()))
+        {
+            game.mRenderWindow->resize(width, height);
+            game.mFrameListener->windowResized(game.mRenderWindow);
+        }
+
+        game.mServer->update();
+
+        if(game.mFrameListener->isExitRequested() || !game.mRoot->renderOneFrame())
+            endWebGame(game);
+    }
+}
+#endif
+
 void ODApplication::startGame(boost::program_options::variables_map& options)
 {
-    LogManager logMgr;
-    Ogre::LogManager ogreLogManager;
+    OD_GAME_LIFETIME LogManager logMgr;
+    OD_GAME_LIFETIME Ogre::LogManager ogreLogManager;
     ogreLogManager.createLog("Ogre.log", true, false, false);
     logMgr.setLevel(LogMessageLevel::WARNING);
 
     logMgr.addSink(std::unique_ptr<LogSink>(new LogSinkConsole()));
-    ResourceManager resMgr(options);   
+    OD_GAME_LIFETIME ResourceManager resMgr(options);   
     logMgr.addSink(std::unique_ptr<LogSink>(new LogSinkFile(resMgr.getLogFile())));
 
     logMgr.setLevel(resMgr.getLogLevel());
@@ -139,27 +212,24 @@ void ODApplication::startClient()
     OD_LOG_INF("Creating OGRE::Root instance; Plugins path: " + resMgr.getPluginsPath());
 
     // N.B: We don't use any ogre.cfg file, hence setting the file path value to "".
-    Ogre::Root ogreRoot(resMgr.getPluginsPath(), "");
+    OD_GAME_LIFETIME Ogre::Root ogreRoot(resMgr.getPluginsPath(), "");
+#ifdef __EMSCRIPTEN__
+    OD_GAME_LIFETIME OgreBites::StaticPluginLoader pluginLoader;
+    pluginLoader.load();
+#endif
 
-    ConfigManager configManager(resMgr.getConfigPath(), resMgr.getUserCfgFile(),
+    OD_GAME_LIFETIME ConfigManager configManager(resMgr.getConfigPath(), resMgr.getUserCfgFile(),
         resMgr.getSoundPath());
 
     if (!configManager.initVideoConfig(ogreRoot))
         return;
 
     // Needed for the TextRenderer and the Render Manager
-    Ogre::OverlaySystem overlaySystem;
+    OD_GAME_LIFETIME Ogre::OverlaySystem overlaySystem;
 
     const std::string windowTitle = "OpenDungeons " + VERSION;
 
     OD_LOG_INF("Creating window...");
-
-    const unsigned int MIN_WIDTH = 800;
-    // MenuMain.layout stacks its seven buttons around the vertical centre, from
-    // {0.5,-240} down to {0.5,320}, inside a root window inset by 10px top and bottom.
-    // The last one ("Quit") therefore only fits when 0.5*(h-20)+320 <= h-20, i.e. from
-    // 660px up. Anything shorter silently clips the bottom of the menu.
-    const unsigned int MIN_HEIGHT = 660;
 
     // Get width/height values from config
     unsigned int w = MIN_WIDTH;
@@ -174,6 +244,10 @@ void ODApplication::startClient()
         w = std::max(w, MIN_WIDTH);
         h = std::max(h, MIN_HEIGHT);
     }
+#ifdef __EMSCRIPTEN__
+    // The page decides about the size
+    getWantedCanvasSize(MIN_WIDTH, MIN_HEIGHT, w, h);
+#endif
 
 
 
@@ -219,6 +293,11 @@ void ODApplication::startClient()
     ogreRoot.initialise(false);
 
     Ogre::NameValuePairList misc = ogreRoot.getRenderSystem()->getRenderWindowDescription().miscParams;
+#ifdef __EMSCRIPTEN__
+    misc["maxDepthBufferSize"] = "24";
+    // The browser only lets choose between smoothed edges or not
+    misc["FSAA"] = "4";
+#endif
 
     OD_LOG_INF("Creating window: with resolution " + Helper::toString(w) + " " + Helper::toString(h));
     
@@ -261,28 +340,34 @@ void ODApplication::startClient()
     
     Ogre::ResourceGroupManager::getSingletonPtr()->initialiseAllResourceGroups();
 
-    MusicPlayer musicPlayer(resMgr.getMusicPath(), resMgr.listAllMusicFiles());
-    SoundEffectsManager soundEffectsManager;
+    OD_GAME_LIFETIME MusicPlayer musicPlayer(resMgr.getMusicPath(), resMgr.listAllMusicFiles());
+    OD_GAME_LIFETIME SoundEffectsManager soundEffectsManager;
 
-    ODServer server;
-    ODClient client;
+    OD_GAME_LIFETIME ODServer server;
+    OD_GAME_LIFETIME ODClient client;
 
-    RenderManager renderManager(&overlaySystem);
+    OD_GAME_LIFETIME RenderManager renderManager(&overlaySystem);
 
     Ogre::MaterialManager::getSingleton().setActiveScheme(Ogre::RTShader::ShaderGenerator::DEFAULT_SCHEME_NAME);
-    Gui gui(&soundEffectsManager, resMgr.getCeguiLogFile(), *renderWindow);
-    TextRenderer textRenderer;
+    OD_GAME_LIFETIME Gui gui(&soundEffectsManager, resMgr.getCeguiLogFile(), *renderWindow);
+    OD_GAME_LIFETIME TextRenderer textRenderer;
     textRenderer.addTextBox("DebugMessages", ODApplication::MOTD.c_str(), 840,
                                 30, 50, 70, Ogre::ColourValue::Green);
     textRenderer.addTextBox(ODApplication::POINTER_INFO_STRING, "",
                                 0, 0, 200, 50, Ogre::ColourValue::White);
 
-    ODFrameListener frameListener(resMgr.getConfigPath() + "mainmenuscene.cfg",
+    OD_GAME_LIFETIME ODFrameListener frameListener(resMgr.getConfigPath() + "mainmenuscene.cfg",
         renderWindow, &overlaySystem, &gui);
 
     ogreRoot.addFrameListener(&frameListener);
     
-#ifdef OD_USE_SFML_WINDOW
+#ifdef __EMSCRIPTEN__
+    static WebGame game = {&ogreRoot, renderWindow, &frameListener, &server, &client};
+    emscripten_set_main_loop_arg(runWebFrame, &game, 0, false);
+    EM_ASM({ if(Module['onGameStart']) Module['onGameStart'](); });
+    // Nothing is over yet, see OD_GAME_LIFETIME
+    return;
+#elif defined(OD_USE_SFML_WINDOW)
     bool running = true;
     while(running)
     {
@@ -340,6 +425,9 @@ void ODApplication::startClient()
     frameListener.prepareRenderWindowShutdown();
     ogreRoot.destroyRenderTarget(renderWindow);
 }
+
+const unsigned int ODApplication::MIN_WIDTH = 800;
+const unsigned int ODApplication::MIN_HEIGHT = 660;
 
 //TODO: find some better places for some of these
 double ODApplication::turnsPerSecond = 1.4;

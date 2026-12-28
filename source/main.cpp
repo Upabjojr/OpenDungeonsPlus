@@ -39,6 +39,21 @@
 
 #include <boost/program_options.hpp>
 
+#ifdef __EMSCRIPTEN__
+#include <emscripten/emscripten.h>
+#endif
+
+namespace
+{
+    //! \brief The player of the browser version does not see the console. Does nothing elsewhere.
+    void showErrorInPage(const std::string& error)
+    {
+#ifdef __EMSCRIPTEN__
+        EM_ASM({ if(Module['onGameError']) Module['onGameError'](UTF8ToString($0)); }, error.c_str());
+#endif
+    }
+}
+
 #if OGRE_PLATFORM == OGRE_PLATFORM_WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -91,7 +106,8 @@ int main(int argc, char** argv)
 #if OGRE_PLATFORM == OGRE_PLATFORM_WIN32
         MessageBox(0, e.what(), "An exception has occurred!", MB_OK | MB_ICONERROR | MB_TASKMODAL);
 #else
-        std::cerr << "An exception has occurred: " << e.what();
+        std::cerr << "An exception has occurred: " << e.what() << std::endl;
+        showErrorInPage(e.what());
 #endif
     }
     catch (Ogre::Exception& e)
@@ -99,7 +115,8 @@ int main(int argc, char** argv)
 #if OGRE_PLATFORM == OGRE_PLATFORM_WIN32
         MessageBox(0, e.what(), "An exception has occurred!", MB_OK | MB_ICONERROR | MB_TASKMODAL);
 #else
-        std::cerr << "An exception has occurred: " << e.what();
+        std::cerr << "An exception has occurred: " << e.what() << std::endl;
+        showErrorInPage(e.what());
 #endif
     }
     catch (...)
@@ -108,6 +125,7 @@ int main(int argc, char** argv)
         MessageBox(0, "Unkown Exception", "An unkownn exception has occurred!", MB_OK | MB_ICONERROR | MB_TASKMODAL);
 #else
         std::cerr << "An unkownn exception has occurred: " << std::endl;
+        showErrorInPage("Unknown exception");
 #endif
     }
 

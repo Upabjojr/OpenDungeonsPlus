@@ -17,11 +17,13 @@
 
 #include "FrameRateLimiter.h"
 
+#ifndef __EMSCRIPTEN__
 #include <boost/thread/thread_only.hpp>
+#endif
 
 namespace
 {
-    const sf::Int64 divisor = boost::micro::den;
+    const sf::Int64 divisor = 1000000;
     const sf::Int64 minDifference = divisor / 1000;
 
     template<typename T>
@@ -44,11 +46,14 @@ FrameRateLimiter::FrameRateLimiter(sf::Int64 frameRate)
 
 void FrameRateLimiter::sleepIfEarly()
 {
+#ifndef __EMSCRIPTEN__
+    // In a browser, the page is told when to draw a frame and must not sleep
     sf::Int64 timeSinceLast = mClock.getElapsedTime().asMicroseconds();
     if(mMinFrameTime - timeSinceLast > minDifference)
     {
         boost::this_thread::sleep_for(boost::chrono::microseconds(mMinFrameTime - timeSinceLast));
     }
+#endif
     mClock.restart();
 }
 

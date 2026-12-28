@@ -16,22 +16,22 @@ uniform float inverseViewportHeight;
 uniform float renderTargetFlipping;
 
 
-layout (location = 8) in vec3 position;
-layout (location = 9) in vec2 uv;
-layout (location = 10)	in vec4 vertexColour;
-layout (location = 11)	in vec3 viewPosition;
-layout (location = 0) in vec4 screenPosition;
+layout (location = 8) in vec3 oVertexPos;
+layout (location = 9) in vec2 oUV;
+layout (location = 10)	in vec4 oVertexColour;
+layout (location = 11)	in vec3 oViewPosition;
+layout (location = 0) in vec4 oPosition;
 				
 out vec4 color;
 void main(void)
 {
 	const vec2 renderSystemTexelOffset = vec2(0.5, 0.5);
-	vec2 zPrePassUV = vec2((screenPosition.x + renderSystemTexelOffset.x) * inverseViewportWidth,
-							   (screenPosition.y + renderSystemTexelOffset.y) * inverseViewportHeight);
+	vec2 zPrePassUV = vec2((oPosition.x + renderSystemTexelOffset.x) * inverseViewportWidth,
+							   (oPosition.y + renderSystemTexelOffset.y) * inverseViewportHeight);
 	zPrePassUV.y = 1.0 - zPrePassUV.y;
 	zPrePassUV.y = (1.0 - clamp(renderTargetFlipping, 0.0, 1.0)) + renderTargetFlipping * zPrePassUV.y;
 
-float pixelPositionDepth = length(viewPosition) - nearClipDistance;
+float pixelPositionDepth = length(oViewPosition) - nearClipDistance;
 
 float clipDistance = farClipDistance - nearClipDistance; // Convert it to world space units instead of 0-1
 float zPrePassPositionDepth = texture(ZPrePassMap, zPrePassUV).r * clipDistance;
@@ -41,7 +41,7 @@ float distance = abs(pixelPositionDepth - zPrePassPositionDepth);
 if(distance < fadeDistance)
 	softMultiplier = distance / fadeDistance;
 
-color.rgba = texture(DiffuseMap, uv.st) * vertexColour;
+color.rgba = texture(DiffuseMap, oUV.st) * oVertexColour;
 color.xyz *= softMultiplier;
 
 
